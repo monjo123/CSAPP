@@ -237,13 +237,19 @@ int logicalNeg(int x) {
  *            howManyBits(-5) = 4
  *            howManyBits(0)  = 1
  *            howManyBits(-1) = 1
- *            howManyBits(0x80000000) = 32
+ *            ho1wManyBits(0x80000000) = 32
  *  Legal ops: ! ~ & ^ | + << >>
  *  Max ops: 90
  *  Rating: 4
  */
 int howManyBits(int x) {
-  return 0;
+    int cnt = x ^ (x >> 31);
+    int bit16 = (!!(cnt >> 15)) << 4;
+    int bit08 = (!!(cnt >> bit16 >> 7)) << 3;
+    int bit04 = (!!(cnt >> bit16 >> bit08 >> 3)) << 2;
+    int bit02 = (!!(cnt >> bit16 >> bit08 >> bit04 >> 1)) << 1;
+    int bit01 = (!!(cnt >> bit16 >> bit08 >> bit04 >> bit02));
+    return bit16 + bit08 + bit04 + bit02 + bit01 + 1;
 }
 //float
 /* 
@@ -258,7 +264,15 @@ int howManyBits(int x) {
  *   Rating: 4
  */
 unsigned floatScale2(unsigned uf) {
-  return 2;
+  unsigned exp;
+  unsigned frac;
+
+  if((uf & ((1 << 31) - 1)) == 0) return uf;
+  exp  = ((uf >> 23) & ((1 << 8) - 1));
+  if(exp == ((1 << 8) - 1)) return uf;
+  frac = (uf & ((1 << 23) - 1));
+  if(exp) return uf + (1 << 23);
+  return uf + frac;
 }
 /* 
  * floatFloat2Int - Return bit-level equivalent of expression (int) f
@@ -273,7 +287,28 @@ unsigned floatScale2(unsigned uf) {
  *   Rating: 4
  */
 int floatFloat2Int(unsigned uf) {
-  return 2;
+  int exp  = (uf >> 23) & (0xFF);
+  int s    = uf & (1 << 31);
+  int frac = uf & ((1 << 23) - 1);
+  int ans = (exp != 0);
+  int pointer = 22;
+
+  if(exp == 255) return 0x80000000u;
+  exp -= 127;
+  while(pointer >= 0 && (frac & (1 << pointer)) == 0) pointer --;
+  while(exp > 0){
+    exp --;
+    ans *= 2;
+    if(pointer < 0) return 0x80000000u;
+    ans += ((frac >> pointer) & 1);
+    pointer --;
+  }
+  while(exp < 0){
+    exp ++;
+    ans >>= 1;
+  }
+
+  return (s ? -ans : ans);
 }
 /* 
  * floatPower2 - Return bit-level equivalent of the expression 2.0^x
@@ -289,5 +324,8 @@ int floatFloat2Int(unsigned uf) {
  *   Rating: 4
  */
 unsigned floatPower2(int x) {
-    return 2;
+  if(x >  127) return 0xFF << 23;
+  if(-149 > x) return 0;
+  if(-126 > x) return 1 << (23 - (x + 126));
+  return (x + 127) << 23;
 }
